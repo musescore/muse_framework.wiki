@@ -7,6 +7,7 @@
   * [Braces](#braces)
   * [Parentheses](#parentheses)
   * [Line breaks](#line-breaks)
+  * [auto keyword](#auto-keyword)
   * [General exceptions](#general-exceptions)
 * [Qml](#qml)
 * [CMake](#cmake)
@@ -436,6 +437,36 @@ Chord* chord = toChord(e);
      + otherOtherLongExpression) {
  }
 ```
+### 'auto' Keyword
+
+When the type is repeated in the line, e.g. after a cast, use the auto keyword to avoid repetition.
+
+```C++
+// Too verbose (repeats type):
+AudioPluginsScannerMock* mock = dynamic_cast<AudioPluginsScannerMock*>(scanner.get());
+// More readable (type appears once):
+auto mock = dynamic_cast<AudioPluginsScannerMock*>(scanner.get());
+```
+
+When the type is long (30+ chars?), e.g. due to long nesting and templateisation: 
+If it's recurrent, create a descriptive alias with "using" keyword. 
+
+```C++
+using ClipConstHolders = std::vector<std::shared_ptr<const ClipInterface> >;
+```
+If it only happens once, or e.g. if it is a verbose iterator: 
+
+```C++
+IteratorRange<IntervalIterator<WaveClipChannel> >
+```
+auto will keep the code more readable:
+
+```C++
+for (const auto& clip : Intervals()) {
+(...)
+}
+```
+
 
 ### General exceptions
 
