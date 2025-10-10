@@ -1,16 +1,17 @@
-* [C++](#c++)
-  * [Indentation](#indentation)
-  * [Namespace](#namespace)
-  * [Header and implementation](#header-and-implementation)
-  * [Declaring variables](#declaring-variables)
-  * [Whitespace](#whitespace)
-  * [Braces](#braces)
-  * [Parentheses](#parentheses)
-  * [Line breaks](#line-breaks)
-  * [auto keyword](#auto-keyword)
-  * [General exceptions](#general-exceptions)
-* [Qml](#qml)
-* [CMake](#cmake)
+* [C++]
+    * [Indentation]
+    * [Namespace]
+    * [Includes]
+    * [Header and implementation]
+    * [Declaring variables]
+    * [Whitespace]
+    * [Braces]
+    * [Parentheses]
+    * [Line breaks]
+    * [`auto`]
+    * [General exceptions]
+* [Qml]
+* [CMake]
 * [Bash]
 * [Python]
 
@@ -21,19 +22,22 @@ MuseScore's C++ style and conventions are mostly based on the [Qt code style](ht
 The guidelines for other languages are based on common practice in those languages, defaulting to a similar style to our C++ style when no consensus is available.
 
 ## C++
+[C++]: #c
 
 The style described here is valid for the `master` branch (and all branches derived from it) since MuseScore 4.0. The `3.x` branch (and its derivatives) use the [old coding style](https://musescore.org/en/handbook/developers-handbook/finding-your-way-around/musescore-coding-rules).
 
-On the master branch, this style is enforced in pull requests by the [[codestyle CI check|Fix the CI checks#Codestyle]], which uses [Uncrustify](https://github.com/uncrustify/uncrustify) to format the code according to this [config file](https://github.com/musescore/MuseScore/blob/master/tools/codestyle/uncrustify_musescore.cfg), and gives an error if any style violations were detected.
+On the master branch, this style is enforced in pull requests by the [codestyle CI check](https://github.com/musescore/MuseScore/wiki/Fix-the-CI-checks#Codestyle), which uses [Uncrustify](https://github.com/uncrustify/uncrustify) to format the code according to this [config file](https://github.com/musescore/MuseScore/blob/master/tools/codestyle/uncrustify_musescore.cfg), and gives an error if any style violations were detected.
 
-You can [[run Uncrustify on your own machine|Formatting the source code]] to have your code formatted to this style automatically.
+You can [run Uncrustify on your own machine](https://github.com/musescore/MuseScore/wiki/Formatting-the-source-code) to have your code formatted to this style automatically.
 
 ### Indentation
+[Indentation]: #indentation
 
 * 4 spaces are used for indentation
 * Spaces, not tabs!
 
 ### Namespace
+[Namespace]: #namespace
 
 * All namespaces must be child to the global namespace `mu`
 * Namespaces names must be lowercase  so they can be easily distinguished from class names
@@ -50,57 +54,84 @@ You can [[run Uncrustify on your own machine|Formatting the source code]] to hav
  }
 ```
 
-### Header and implementation
+### Includes
+[Includes]: #includes
 
-* Header files have the extension `.h`, files implementation `.cpp`
-* Each header and implementation file must have a license text at the top
-* The header file must have a guard named `MU_{MODULE}_{CLASSNAME}_H`
-* Only declaration should be in the header files, avoid placing the implementation in header files, except when necessary, such as function-template definitions.
-* Important! Don't put the singletons implementation in the header file.
+To keep compile times to a minimum, you should only `#include` what you actually use.
 
-The class declaration should be in this order:  
+> [!TIP]
+> If you delete code, check whether the remaining includes are still needed. Qt Creator highlights includes that are not used.
 
-1. licence
-2. guard
-3. includes  
-   1. system includes  
-   2. qt includes  
-   3. framework includes  
-   4. ioc include  
-      1. framework includes  
-      2. other modules includes  
-      3. current module includes  
-   5. current module includes  
-   6. current class interface  
-4. forward declarations  
-5. namespace  
-6. class declaration  
-7. Qt macro (Q_OBJECT, Q_PROPERTY, Q_ENUMS...)  
-8. public methods (first constructor and destructor if they public)  
-9. public slots  
-10. signals  
-11. protected  
-12. private slots  
-13. private methods  
-14. private members  
+> [!IMPORTANT]
+> Wherever practicable, avoid using `#include` in header files. Instead, use a forward declaration in the header and put the `#include` in the implementation file. This helps because headers may themselves be included in other files, causing compile times to grow exponentially.
+
+Includes should be specified in this order:
+
+1. Corresponding header file (only relevant in implementation files)
+2. System
+3. Qt
+4. Framework
+5. IOC
+    1. Framework
+    2. Other modules
+    3. Current module
+6. Current module _(Note: files from other modules should only be included via framework or IOC)_
+7. Current class
+
+Includes in the same category should be specified in **alphabetical order** to make merge conflicts less likely and easier to resolve.
 
 ```C++
-
- // Correct
-{LICENCE}
-
-#pragma once
-
 #include <string>
 
 #include <QObject>
 #include <QRect>
 
+#include "actions/actionable.h"
+#include "async/asyncable.h"
+
 #include "ioc.h"
-#include "global/isomeclass.h"
-#include "ianotherclass.h"
+#include "global/isomeclass.h" // Framework
+#include "context/iglobalcontext.h" // other module
+#include "ianotherclass.h" // same module
 
 #include "types.h"
+```
+
+### Header and implementation
+[Header and implementation]: #header-and-implementation
+
+* Header files use the `.h` extension. Source/implementation files use `.cpp`.
+* Each header and implementation file must have license text at the top.
+* The header file must have a `#pragma once` guard immediately below the license.
+* Header files should only contain _declarations_, not _definitions/implementations_, except when necessary (e.g. function-template definitions).
+
+> [!IMPORTANT]
+> Don't put a [singleton](https://en.wikipedia.org/wiki/Singleton_pattern)'s implementation in the header file.
+
+The class declaration should be in this order:  
+
+1. Licence
+2. Guard (we use `#pragma once`)
+3. [Includes]
+4. Forward declarations
+5. Namespace
+6. Class declaration
+7. Qt macro (Q_OBJECT, Q_PROPERTY, Q_ENUMS...)
+8. Public methods (first constructor and destructor if they public)
+9. Public slots
+10. Signals
+11. Protected
+12. Private slots
+13. Private methods
+14. Private members
+
+```C++
+ // Correct
+{LICENCE}
+
+#pragma once
+
+{INCLUDES}
 
 namespace mu::cool {
 class Rect : public QObject
@@ -183,8 +214,9 @@ int Rect::square() const
 {
     return m_square;
 }
-
 ```
+
+
 
 * If there is initialization in constructors, always put a colon on a new line
 
@@ -208,6 +240,7 @@ ClassName::ClassName(int arg)
 ```
 
 ### Declaring variables
+[Declaring variables]: #declaring-variables
 
 * Declare each variable on a separate line
 * Avoid short or meaningless names (e.g. "a", "rbarr", "nughdeget")
@@ -287,6 +320,7 @@ ClassName::ClassName(int arg)
 ```
 
 ### Whitespace
+[Whitespace]: #whitespace
 
 * Use blank lines to group statements together where suited
 * Always use only one blank line
@@ -327,6 +361,7 @@ Chord* chord = toChord(e);
 ```
 
 ### Braces
+[Braces]: #braces
 
 * Use attached braces: The opening brace goes on the same line as the start of the statement. If the closing brace is followed by another keyword, it goes into the same line as well:
 
@@ -402,6 +437,7 @@ Chord* chord = toChord(e);
 ```
 
 ### Parentheses
+[Parentheses]: #parentheses
 
 * Use parentheses to group expressions:
 
@@ -420,6 +456,7 @@ Chord* chord = toChord(e);
 ```
 
 ### Line breaks
+[Line breaks]: #line-breaks
 
 * Keep lines shorter than 120 characters; wrap if necessary
 * Commas go at the end of wrapped lines; operators start at the beginning of the new lines. An operator at the end of the line is easy to miss if the editor is too narrow.
@@ -437,14 +474,17 @@ Chord* chord = toChord(e);
      + otherOtherLongExpression) {
  }
 ```
-### 'auto' Keyword
 
-When the type is repeated in the line, e.g. after a cast, use the auto keyword to avoid repetition.
+### `auto`
+[`auto`]: #auto
+
+When the type is repeated in the line (e.g. after a cast), use the `auto` keyword to avoid repetition.
 
 ```C++
-// Too verbose (repeats type):
+// Wrong (too verbose)
 AudioPluginsScannerMock* mock = dynamic_cast<AudioPluginsScannerMock*>(scanner.get());
-// More readable (type appears once):
+
+// Correct (more readable)
 auto mock = dynamic_cast<AudioPluginsScannerMock*>(scanner.get());
 ```
 
@@ -469,11 +509,16 @@ for (const auto& clip : Intervals()) {
 
 
 ### General exceptions
+[General exceptions]: #general-exceptions
 
 * When strictly following a rule makes your code look bad, feel free to break it.
 * If there is a dispute in any given code, create a pull request with the proposed changes to the style code.
 
+> [!TIP]
+> **Don't fight the [automatic code formatter](https://github.com/musescore/MuseScore/wiki/Formatting-the-source-code)** (i.e. Uncrustify for C++ code). Either reconfigure it in a PR to give the desired output, or learn to deal with its current output. It's rarely worth sacrificing the overall consistency and readibility these tools provide, particularly for viewing diffs and resolving merge conflicts, in order to micromanage the few places where they fall short.
+
 ## Qml
+[Qml]: #qml
 
 In general, the same style as for C++
 
@@ -566,10 +611,12 @@ Object {
 ```
 
 ## CMake
+[CMake]: #cmake
+
 //! TODO need to write like [this](https://gist.github.com/mbinna/c61dbb39bca0e4fb7d1f73b0d66a4fd1)
 
 ## Bash
-[Bash]: #Bash
+[Bash]: #bash
 
 In general, a mix of our C++ style and [Google's shell style](https://google.github.io/styleguide/shellguide.html), with some modifications.
 
@@ -604,6 +651,6 @@ print_something "one" "two" "three"
 ```
 
 ## Python
-[Python]: #Python
+[Python]: #python
 
 Use `PascalCase` for class names and `snake_case` for everything else, including methods and variables within classes, i.e. `FooBar.baz_qux()`.
