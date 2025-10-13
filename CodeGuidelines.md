@@ -8,6 +8,12 @@
     * [Braces]
     * [Parentheses]
     * [Line breaks]
+    * [Casts]
+        * [`static_cast`]
+            * [Fundamental types]
+            * [Composite types]
+        * [`dynamic_cast`]
+        * [`reinterpret_cast`]
     * [`auto`]
     * [General exceptions]
 * [Qml]
@@ -78,22 +84,27 @@ Includes should be specified in this order:
 6. Current module _(Note: files from other modules should only be included via framework or IOC)_
 7. Current class
 
-Includes in the same category should be specified in **alphabetical order** to make merge conflicts less likely and easier to resolve.
+Leave a blank line between each category of include. Includes in the same category should be specified in **alphabetical order** to reduce the likelihood of merge conflicts.
 
 ```C++
+// System
 #include <string>
 
+// Qt
 #include <QObject>
 #include <QRect>
 
+// Framework
 #include "actions/actionable.h"
 #include "async/asyncable.h"
 
+// IOC
 #include "ioc.h"
-#include "global/isomeclass.h" // Framework
-#include "context/iglobalcontext.h" // other module
-#include "ianotherclass.h" // same module
+#include "global/isomeclass.h"      // Framework
+#include "context/iglobalcontext.h" // Other module
+#include "ianotherclass.h"          // Current module
 
+// Current module
 #include "types.h"
 ```
 
@@ -474,6 +485,141 @@ Chord* chord = toChord(e);
      + otherOtherLongExpression) {
  }
 ```
+
+### Casts
+[Casts]: #casts
+
+> [!IMPORTANT]
+> Never use C-style casts in C++ code.
+> ```C++
+> int foo = (int)5.3;      // Wrong
+> Dog* dog = (Dog*)animal; // Wrong
+> ```
+
+#### `static_cast`
+[`static_cast`]: #static_cast
+
+##### Fundamental types
+[Fundamental types]: #fundamental-types
+
+Always use `static_cast` when converting between fundamental data types, such as:
+
+* Integral types (`bool`, `char`, `int`, `long`, `size_t`, etc.)
+* Floating-point types (`float`, `double`, etc.)
+
+Also use `static_cast` with:
+
+* Aliases of fundamental types (e.g. [`qreal`](https://doc.qt.io/qt-6/qttypes.html#qreal-typedef) and [`staff_idx_t`](https://github.com/musescore/MuseScore/blob/aa5d5c59ee72b136118ca75b99bb27576ecd23f9/src/engraving/types/types.h#L47))
+* Enumerated types (`enum` and `enum class`)
+
+```C++
+auto foo = static_cast<int>(5.3); // Valid: foo is 5
+auto bar = static_cast<float>(2); // Valid: bar is 2.0
+```
+
+> [!IMPORTANT]
+> Be careful when casting to a smaller or lower-precision type, such as from `int` to `char`, or from `double` to `float`. The conversion will succeed, but some information is lost in the process.
+>
+> Similarly, be careful when converting from `signed` to `unsigned`, or from `unsigned` to `signed`. These cover different ranges of possible values, so conversion can give unexpected results in either direction, although technically no information is lost (assuming both types are otherwise the same).
+>
+> Converting from `float` to `int` discards the fractional portion like in the example above. Also, the integer portion may overflow or underflow since floating-point types can represent a greater range of values than integral types with the same bit width. Doing the reverse, i.e. converting from `int` to `float`, may also lose information if the integer in question is of sufficient magnitude. A 32-bit floating point number can only represent integers continuously in the range ±2^24.
+
+##### Composite types
+[Composite types]: #composite-types
+
+`static_cast` is also the preferred option for converting pointers of composite types (i.e. `class` and `struct`). Use it whenever you can be certain that it will succeed.
+
+At compile time, `static_cast` gives an error if neither type is an ancestor (via inheritance) of the other type.
+
+```C++
+auto dog = new Dog();
+auto cat = static_cast<Cat*>(dog); // Compiler error!
+// Error because Cat class is neither an ancestor nor a descendent of Dog class.
+```
+
+The error is useful, but its absence doesn't guarantee success. The program can give very strange behavior at runtime if you down-cast to a derived type when the object in question isn't actually an instance of the derived type.
+
+```C++
+// Dog class inherits from Animal class (directly or indirectly).
+// This means every Dog is an Animal, but not every Animal is a Dog.
+
+auto dog1 = getRandomDog();
+auto animal1 = static_cast<Animal*>(dog1); // Up-cast, always safe.
+animal1->move(); // Calls Animal::move() instead of Dog::move().
+
+auto animal2 = getRandomAnimal();
+auto dog2 = static_cast<Dog*>(animal2); // Down-cast, potentially unsafe.
+dog2->fetch(); // Dog::fetch(), gives strange result if animal2 isn't a Dog.
+```
+
+The strange behavior can be predicted (see [`reinterpret_cast`]) but it's probably not what you want. Instead, you can avoid it by manually checking one of the object's properties prior to conversion.
+
+```C++
+if (animal2->sound() == "Woof!") {          // Definitely a Dog, so now
+    auto dog2 = static_cast<Dog*>(animal2); // it's safe to down-cast and
+    dog2->fetch();                          // access Dog-specific members.
+}
+```
+
+`static_cast` performs no checks at runtime, so it has little to no impact on performance. However, manual checks may impact performance.
+
+> [!NOTE]
+> If the manual check involves calling a virtual method, or anything that's slow to compute, you might as well use `dynamic_cast` instead.
+
+#### `dynamic_cast`
+[`dynamic_cast`]: #dynamic_cast
+
+If the type conversion isn't guaranteed to succeed, you could use `static_cast` with a manual check as mentioned above, or one of the following options.
+
+When converting to a more specific subclass of MuseScore's `EngravingObject`, use the dedicated `isType()` and `toType()` functions:
+
+```C++
+if (chordrest->isChord()) {
+    Chord* ch = toChord(chordrest);
+    // Do something with `ch`
+}
+```
+
+When converting to a more specific subclass of `QObject`, use Qt's dedicated [`qobject_cast`](https://doc.qt.io/qt-6/qobject.html#qobject_cast), which returns `nullptr` at runtime if the cast is not possible:
+
+```C++
+if (auto *dialog = qobject_cast<QDialog*>(widget)) {
+    // Do something with `dialog`
+}
+```
+
+Otherwise, there is `dynamic_cast`, which performs a runtime check via [RTTI] and returns `nullptr` if the cast is not possible.
+
+[RTTI]: https://www.geeksforgeeks.org/cpp/rtti-run-time-type-information-in-cpp/
+
+```C++
+if (auto dog = dynamic_cast<Dog*>(animal)) {
+    // Do something with `dog`
+}
+```
+
+However, RTTI is slow, so the other options are preferred where possible. Also, RTTI relies on the types in question having at least one virtual method. Fortunately, the compiler gives an error if this condition is not satisfied. It also gives errors in all situations that would give errors with `static_cast`.
+
+#### `reinterpret_cast`
+[`reinterpret_cast`]: #reinterpret_cast
+
+Use `reinterpret_cast` when neither type is an ancestor of the other type. It performs no checks and has no performance overhead.
+
+```C++
+auto dog = new Dog();
+auto cat = reinterpret_cast<Cat*>(dog); // No error.
+std::cout << cat->sound(); // Could print "Woof!", "Meow!", junk data, or crash.
+// Technically, the actual outcome could be predicted if we
+// had complete knowledge of how both types are implemented.
+```
+
+`reinterpret_cast` is equivalent to a C-style cast, but it sends a different message to other developers:
+
+* Using a C-style cast means *"I'm a C programmer and I don't know how to write C++ code."*
+
+* Whereas using `reinterpret_cast` means *"Trust me, I know what I'm doing. I tried all other options and none of them work here."*
+
+Most programmers will never have to use `reinterpret_cast`, and nor should they! It's really best avoided.
 
 ### `auto`
 [`auto`]: #auto
